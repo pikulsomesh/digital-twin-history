@@ -1,0 +1,68 @@
+# Monthly refresh: pulls the latest OpenAlex publication counts, commits them
+# to the repo, redeploys the site, and keeps the scheduled workflows enabled.
+#
+# GitHub disables scheduled workflows after 60 days without repository
+# activity. The monthly data commit counts as activity, and the "keep
+# scheduled workflows enabled" step re-enables them in case one was disabled.
+name: Monthly refresh
+
+on:
+  schedule:
+    - cron: '0 5 1 * *' # 05:00 UTC on the 1st of every month
+  workflow_dispatch:
+
+permissions:
+  contents: write # commit the refreshed data
+  actions: write # re-enable workflows and trigger a deploy
+
+concurrency:
+  group: monthly-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Fetch publication counts
+        run: npm run fetch:publications
+
+      - name: Check content still builds
+        run: npm run build
+
+      - name: Commit refreshed data
+        id: commit
+        run: |
+          git add public/data/publications.json
+          if git diff --cached --quiet; then
+            echo "No data changes this month."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Monthly refresh: publication counts ($(date -u +%Y-%m))"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Keep scheduled workflows enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in static.yml check.yml monthly-refresh.yml; do
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$wf/enable" \
+              && echo "Enabled $wf" || echo "Could not enable $wf"
+          done
+
+      # A push made with GITHUB_TOKEN does not start other workflows,
+      # so start the Pages deploy explicitly.
+      - name: Redeploy the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run static.yml --ref "${{ github.event.repository.default_branch }}"
