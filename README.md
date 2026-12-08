@@ -52,7 +52,7 @@ src/                   # the website (Vite + three.js, no framework)
   views/               # one file per page
 scripts/
   validate-content.mjs           # checks every milestone is well-formed and cited
-  fetch-publication-counts.mjs   # pulls yearly counts from OpenAlex at build time
+  fetch-publication-counts.mjs   # pulls yearly counts from OpenAlex (build time and monthly refresh)
 ```
 
 ## Run it locally
@@ -66,6 +66,7 @@ npm run build        # validates content, then builds to dist/
 ## Hosting
 
 - **GitHub Pages (default).** Every push to `main` builds the site and deploys `dist/` to Pages (see `.github/workflows/static.yml`; Pages source is set to *GitHub Actions*). A weekly run refreshes the publication counts.
+- **Monthly refresh.** On the 1st of each month `.github/workflows/monthly-refresh.yml` fetches the latest OpenAlex counts, commits them to `public/data/publications.json`, redeploys Pages, and re-enables the scheduled workflows. The monthly commit keeps the repo active, so GitHub doesn't disable scheduled workflows after 60 days of inactivity. Because the data is committed, Vercel builds show the chart too. Run it any time from the Actions tab.
 - **Vercel.** Import the repository on vercel.com. The defaults work as they are (framework *Vite*, build `npm run build`, output `dist`). No configuration file is needed.
 
 ## Contributing
